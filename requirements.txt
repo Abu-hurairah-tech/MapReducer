@@ -1,0 +1,6 @@
+mpi4py>=3.1
+pandas>=2.0
+matplotlib>=3.7
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9

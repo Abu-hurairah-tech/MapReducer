@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MPI MapReduce Studio — Distributed Computing Demo</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">MR</div>
+        <div>
+          <h1 class="brand-title">MPI MapReduce Studio</h1>
+          <p class="brand-sub">BSIT Sem 5 · BITF24A037 · BITF24A031 · BITF24A003</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Primary Views">
+        <button class="nav-tab active" data-tab="lab" role="tab" aria-selected="true">Live Lab &amp; Real Problem</button>
+        <button class="nav-tab" data-tab="tests" role="tab" aria-selected="false">Test Suite</button>
+        <button class="nav-tab" data-tab="explainer" role="tab" aria-selected="false">How It Works</button>
+        <button class="nav-tab" data-tab="benchmarks" role="tab" aria-selected="false">Saved Benchmarks</button>
+      </nav>
+
+      <div class="sys-pill" id="system-badge" title="Detected local runtime">
+        <span class="dot dot-ok"></span>
+        <span id="system-badge-text">Detecting runtime…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== TAB 1: LIVE LAB & REAL PROBLEM ==================== -->
+    <section id="tab-lab" class="tab-panel active">
+      <div class="lab-grid">
+        <!-- LEFT: INTERACTIVE CONTROL PANEL -->
+        <aside class="panel control-panel" aria-label="Experiment Control Panel">
+          <div class="demo-callout">
+            <button id="btn-prof-demo" class="btn btn-accent btn-block" type="button">
+              Run Full Professor Demo
+            </button>
+            <p class="hint">
+              Runs synthetic corpus → Sequential T₁ → MPI 1, 2, 4, 8 workers → Fault recovery → Byte-identical check.
+            </p>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">Execution Mode</label>
+            <div class="seg-group" id="mode-selector">
+              <button type="button" class="seg-btn active" data-mode="compare">Compare</button>
+              <button type="button" class="seg-btn" data-mode="sweep">Sweep 1–8W</button>
+              <button type="button" class="seg-btn" data-mode="mpi">MPI Only</button>
+              <button type="button" class="seg-btn" data-mode="sequential">Sequential</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">Workload</label>
+            <div class="seg-group" id="job-selector">
+              <button type="button" class="seg-btn active" data-job="wordfreq">Word Frequency</button>
+              <button type="button" class="seg-btn" data-job="invindex">Inverted Index</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">Input Corpus (Demo or Real Problem)</label>
+            <div class="subtabs" id="input-mode-tabs">
+              <button type="button" class="subtab active" data-input-mode="synthetic">Synthetic</button>
+              <button type="button" class="subtab" data-input-mode="paste">Paste Text</button>
+              <button type="button" class="subtab" data-input-mode="upload">Upload Files</button>
+              <button type="button" class="subtab" data-input-mode="existing">Existing</button>
+            </div>
+
+            <!-- Synthetic Input -->
+            <div class="input-pane active" id="input-pane-synthetic">
+              <div class="slider-row">
+                <span>Size (MiB)</span>
+                <strong id="val-size-mb">6 MiB</strong>
+              </div>
+              <input id="inp-size-mb" type="range" min="1" max="64" step="1" value="6" />
+
+              <div class="two-col">
+                <div>
+                  <label class="field-label" for="inp-num-docs">Documents</label>
+                  <input id="inp-num-docs" type="number" min="1" max="64" value="16" class="input" />
+                </div>
+                <div>
+                  <label class="field-label" for="inp-seed">PRNG Seed</label>
+                  <input id="inp-seed" type="number" min="0" max="99999" value="42" class="input" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Paste Real Text Input -->
+            <div class="input-pane" id="input-pane-paste">
+              <div class="quick-samples">
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-sample-articles">Load Sample Articles</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-sample-nasa">Load Sample Server Logs</button>
+              </div>
+              <div id="paste-docs-list" class="paste-docs-list"></div>
+              <div class="paste-actions">
+                <button type="button" class="btn btn-sm btn-outline" id="btn-add-paste-doc">+ Add Document</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-stage-paste">Stage Text</button>
+              </div>
+              <div id="paste-staged-badge" class="staged-badge hidden"></div>
+            </div>
+
+            <!-- Upload Real Files Input -->
+            <div class="input-pane" id="input-pane-upload">
+              <label class="dropzone" id="upload-dropzone" for="inp-file-upload">
+                <input id="inp-file-upload" type="file" multiple accept=".txt,.log,.md,.csv,.tsv" hidden />
+                <span class="dropzone-title">Drop .txt / .log / .csv files here</span>
+                <span class="dropzone-sub">or click to browse local files (up to 200 MiB)</span>
+              </label>
+              <div id="upload-staged-badge" class="staged-badge hidden"></div>
+            </div>
+
+            <!-- Existing Dataset Folder + Fetch -->
+            <div class="input-pane" id="input-pane-existing">
+              <div class="flex-row">
+                <select id="inp-existing-dir" class="input"></select>
+                <button type="button" class="btn btn-sm btn-outline" id="btn-refresh-datasets" title="Refresh folder list">↻</button>
+              </div>
+              <details class="mini-details">
+                <summary>Download Gutenberg / NASA Corpus</summary>
+                <div class="mini-details-body">
+                  <div class="two-col">
+                    <div>
+                      <label class="field-label" for="fetch-source">Source</label>
+                      <select id="fetch-source" class="input">
+                        <option value="gutenberg">Project Gutenberg</option>
+                        <option value="nasa">NASA HTTP Jul95</option>
+                        <option value="synthetic">Synthetic (data/raw)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="fetch-size-mb">Size (MiB)</label>
+                      <input id="fetch-size-mb" type="number" min="1" max="2048" value="20" class="input" />
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline btn-block" id="btn-fetch-dataset">Fetch / Prepare Dataset</button>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="slider-row">
+              <label class="group-label" style="margin:0">MPI Worker Processes (p)</label>
+              <span class="topo-badge" id="topo-badge">mpiexec -n 5 (1M + 4W)</span>
+            </div>
+            <div class="pill-group" id="worker-selector">
+              <button type="button" class="pill-btn" data-workers="1">1</button>
+              <button type="button" class="pill-btn" data-workers="2">2</button>
+              <button type="button" class="pill-btn active" data-workers="4">4</button>
+              <button type="button" class="pill-btn" data-workers="8">8</button>
+            </div>
+
+            <div class="two-col" style="margin-top: 10px;">
+              <div>
+                <label class="field-label" for="inp-split-size">Split Size</label>
+                <select id="inp-split-size" class="input">
+                  <option value="auto" selected>Auto (Balanced)</option>
+                  <option value="4096">4 KiB</option>
+                  <option value="65536">64 KiB</option>
+                  <option value="262144">256 KiB</option>
+                  <option value="1048576">1 MiB</option>
+                  <option value="4194304">4 MiB</option>
+                  <option value="16777216">16 MiB (Default)</option>
+                </select>
+              </div>
+              <div class="toggle-box">
+                <label class="field-label" for="inp-combiner">Map Combiner</label>
+                <label class="switch-row">
+                  <input id="inp-combiner" type="checkbox" checked />
+                  <span id="lbl-combiner">Enabled (Skew)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-group fault-card">
+            <label class="switch-row fault-header">
+              <input id="inp-fault-enabled" type="checkbox" />
+              <span><strong>Simulate Worker Failure</strong> (Fault Injection)</span>
+            </label>
+            <div id="fault-controls" class="fault-body hidden">
+              <div class="two-col">
+                <div>
+                  <label class="field-label" for="inp-fail-rank">Fail Rank</label>
+                  <select id="inp-fail-rank" class="input"></select>
+                </div>
+                <div>
+                  <label class="field-label" for="inp-fail-after">Fail After K Tasks</label>
+                  <input id="inp-fail-after" type="number" min="0" max="10" value="1" class="input" />
+                </div>
+              </div>
+              <div class="slider-row" style="margin-top:8px;">
+                <span>Heartbeat Timeout τ</span>
+                <strong id="val-timeout">2.0 s</strong>
+              </div>
+              <input id="inp-timeout" type="range" min="1.0" max="5.0" step="0.5" value="2.0" />
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button id="btn-run" type="button" class="btn btn-primary btn-grow">Run Experiment</button>
+            <button id="btn-stop" type="button" class="btn btn-danger hidden">Stop</button>
+            <button id="btn-reset" type="button" class="btn btn-outline">Reset</button>
+          </div>
+
+          <div class="cmd-preview">
+            <span class="cmd-preview-label">Equivalent CLI</span>
+            <code id="cli-preview"></code>
+          </div>
+        </aside>
+
+        <!-- RIGHT: VISUAL PERFORMANCE DASHBOARD -->
+        <div class="dashboard">
+          <!-- Status & Equivalence Banner -->
+          <div class="panel status-banner" id="status-banner">
+            <div class="status-left">
+              <span class="phase-pill phase-idle" id="phase-pill">Idle</span>
+              <span class="status-msg" id="status-message">Configure parameters or click "Run Full Professor Demo" to begin.</span>
+            </div>
+            <div class="verify-badge verify-neutral" id="verify-badge">
+              Equivalence: Not checked yet
+            </div>
+          </div>
+
+          <!-- 4 KPI Cards -->
+          <div class="kpi-grid">
+            <div class="panel kpi-card">
+              <div class="kpi-label">Speedup (Sₚ = T₁ / Tₚ)</div>
+              <div class="kpi-value" id="kpi-speedup">—</div>
+              <div class="kpi-sub" id="kpi-speedup-sub">Run Compare or Sweep</div>
+            </div>
+            <div class="panel kpi-card">
+              <div class="kpi-label">Parallel Efficiency (Eₚ)</div>
+              <div class="kpi-value" id="kpi-efficiency">—</div>
+              <div class="kpi-sub" id="kpi-efficiency-sub">Sₚ / worker count p</div>
+            </div>
+            <div class="panel kpi-card">
+              <div class="kpi-label">Comm / Comp Ratio</div>
+              <div class="kpi-value" id="kpi-comm-ratio">—</div>
+              <div class="kpi-sub" id="kpi-comm-sub">T_comm / T_comp across workers</div>
+            </div>
+            <div class="panel kpi-card">
+              <div class="kpi-label">Fault Recovery</div>
+              <div class="kpi-value" id="kpi-fault">—</div>
+              <div class="kpi-sub" id="kpi-fault-sub">Heartbeat timeout &amp; re-dispatch</div>
+            </div>
+          </div>
+
+          <!-- Charts Row -->
+          <div class="charts-grid">
+            <div class="panel chart-card">
+              <div class="card-head">
+                <h3>Sequential vs. Parallel Execution Time</h3>
+                <span class="card-tag">Map · Shuffle · Reduce</span>
+              </div>
+              <div id="chart-exec-time" class="chart-host">
+                <div class="empty-state">Run an experiment to see phase timings.</div>
+              </div>
+            </div>
+
+            <div class="panel chart-card">
+              <div class="card-head">
+                <h3 id="scaling-chart-title">Speedup Sₚ vs. Worker Count</h3>
+                <div class="seg-group seg-sm" id="scaling-metric-toggle">
+                  <button type="button" class="seg-btn active" data-metric="speedup">Speedup</button>
+                  <button type="button" class="seg-btn" data-metric="efficiency">Efficiency</button>
+                </div>
+              </div>
+              <div id="chart-scaling" class="chart-host">
+                <div class="empty-state">Run Compare or Sweep to plot scaling &amp; Amdahl's Law.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Comm vs Comp & Session Runs Table -->
+          <div class="panel">
+            <div class="card-head">
+              <h3>Compute vs. Communication &amp; Session Runs</h3>
+              <span class="card-tag" id="corpus-info-tag">No active corpus</span>
+            </div>
+            <div id="chart-comm-comp" class="comm-comp-host"></div>
+            <div class="table-wrap">
+              <table class="data-table" id="session-runs-table">
+                <thead>
+                  <tr>
+                    <th>Run</th>
+                    <th>Workers</th>
+                    <th>Splits</th>
+                    <th>Total (s)</th>
+                    <th>Map (s)</th>
+                    <th>Shuffle (s)</th>
+                    <th>Reduce (s)</th>
+                    <th>Sₚ</th>
+                    <th>Eₚ</th>
+                    <th>T_comm / T_comp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td colspan="10" class="muted-cell">No runs recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Real Output Explorer -->
+          <div class="panel" id="output-explorer-card">
+            <div class="card-head">
+              <div>
+                <h3>MapReduce Output Explorer</h3>
+                <p class="card-sub" id="output-summary-line">Run any job to inspect and search the final emitted key–value pairs.</p>
+              </div>
+              <div class="explorer-controls">
+                <input id="out-search" type="search" class="input input-sm" placeholder="Filter keys or documents…" disabled />
+                <select id="out-sort" class="input input-sm" disabled>
+                  <option value="value_desc">Highest Count / Docs</option>
+                  <option value="value_asc">Lowest Count / Docs</option>
+                  <option value="key_asc">Key A → Z</option>
+                  <option value="key_desc">Key Z → A</option>
+                </select>
+                <a id="btn-download-tsv" class="btn btn-sm btn-outline disabled" href="#" download>Download .tsv</a>
+              </div>
+            </div>
+
+            <div class="explorer-split">
+              <div class="explorer-chart-col">
+                <h4 class="mini-title">Top 10 Emitted Keys</h4>
+                <div id="chart-top-results" class="chart-host">
+                  <div class="empty-state">Waiting for output TSV…</div>
+                </div>
+              </div>
+              <div class="explorer-table-col">
+                <div class="table-wrap">
+                  <table class="data-table" id="output-tsv-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Key</th>
+                        <th>Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><td colspan="3" class="muted-cell">No output loaded.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="pager">
+                  <button type="button" class="btn btn-sm btn-outline" id="btn-out-prev" disabled>← Prev</button>
+                  <span id="out-page-info" class="muted-text">Page 1 / 1</span>
+                  <button type="button" class="btn btn-sm btn-outline" id="btn-out-next" disabled>Next →</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Collapsible Raw CLI Output / Logs -->
+          <details class="panel raw-drawer" id="raw-logs-drawer">
+            <summary class="raw-summary">
+              <span>Raw CLI Output / Logs</span>
+              <span class="card-tag" id="log-count-badge">0 lines</span>
+            </summary>
+            <div class="raw-body">
+              <div class="raw-section">
+                <div class="raw-head">
+                  <strong>Executed Commands</strong>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-copy-logs">Copy Logs</button>
+                </div>
+                <pre id="raw-commands" class="code-box">No commands executed yet.</pre>
+              </div>
+              <div class="raw-section">
+                <strong>Console Output Stream</strong>
+                <pre id="raw-console" class="code-box code-tall">Waiting for run…</pre>
+              </div>
+              <div class="raw-section">
+                <strong>Latest Metrics JSON</strong>
+                <pre id="raw-json" class="code-box">{}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: TEST SUITE ==================== -->
+    <section id="tab-tests" class="tab-panel">
+      <div class="panel test-header-card">
+        <div>
+          <h2>Automated Verification Suite (14 Unit &amp; MPI Tests)</h2>
+          <p class="card-sub">
+            Runs <code>python -m unittest discover -s tests -t . -v</code> covering line-aligned byte splitting, combiner invariance, multi-rank MPI equivalence, and simulated worker failure recovery.
+          </p>
+        </div>
+        <div class="test-actions">
+          <button id="btn-run-tests" type="button" class="btn btn-primary">Run All 14 Tests</button>
+          <button id="btn-stop-tests" type="button" class="btn btn-danger hidden">Stop</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="panel kpi-card">
+          <div class="kpi-label">Status</div>
+          <div class="kpi-value" id="test-kpi-status">Idle</div>
+          <div class="kpi-sub">Live unittest runner</div>
+        </div>
+        <div class="panel kpi-card">
+          <div class="kpi-label">Passed</div>
+          <div class="kpi-value text-ok" id="test-kpi-passed">0</div>
+          <div class="kpi-sub">Verified assertions</div>
+        </div>
+        <div class="panel kpi-card">
+          <div class="kpi-label">Failed / Errors</div>
+          <div class="kpi-value" id="test-kpi-failed">0</div>
+          <div class="kpi-sub">Non-passing checks</div>
+        </div>
+        <div class="panel kpi-card">
+          <div class="kpi-label">Elapsed</div>
+          <div class="kpi-value" id="test-kpi-time">—</div>
+          <div class="kpi-sub">Total wall time</div>
+        </div>
+      </div>
+
+      <div class="test-modules-grid">
+        <div class="panel">
+          <h3>Input Splitter (<code>tests/test_splitter.py</code>)</h3>
+          <ul id="tests-list-test_splitter" class="test-list"><li class="muted-text">Click "Run All 14 Tests" to execute.</li></ul>
+        </div>
+        <div class="panel">
+          <h3>Jobs &amp; Baseline (<code>tests/test_jobs.py</code>)</h3>
+          <ul id="tests-list-test_jobs" class="test-list"><li class="muted-text">Click "Run All 14 Tests" to execute.</li></ul>
+        </div>
+        <div class="panel">
+          <h3>MPI Engine &amp; Faults (<code>tests/test_mpi.py</code>)</h3>
+          <ul id="tests-list-test_mpi" class="test-list"><li class="muted-text">Click "Run All 14 Tests" to execute.</li></ul>
+        </div>
+      </div>
+
+      <details class="panel raw-drawer" id="test-raw-drawer">
+        <summary class="raw-summary">
+          <span>Raw unittest Output</span>
+          <span class="card-tag" id="test-log-count">0 lines</span>
+        </summary>
+        <div class="raw-body">
+          <pre id="test-raw-console" class="code-box code-tall">No test run started yet.</pre>
+        </div>
+      </details>
+    </section>
+
+    <!-- ==================== TAB 3: HOW IT WORKS ==================== -->
+    <section id="tab-explainer" class="tab-panel">
+      <div class="panel explainer-intro">
+        <div class="explainer-hero">
+          <h2>How Our Lightweight MPI MapReduce Works</h2>
+          <p>
+            Built from scratch in Python using <strong><code>mpi4py</code></strong> (1 Master process on Rank 0 + N−1 Worker OS processes). Designed to process 500 MB–2 GB text and web-log corpora across multi-core CPUs without Python's GIL bottleneck or Hadoop/Spark JVM overhead.
+          </p>
+        </div>
+        <div class="problem-cards">
+          <div class="prob-card">
+            <span class="prob-tag tag-warn">Bottleneck</span>
+            <h4>Single-Core Python + GIL</h4>
+            <p>Threads in CPython share one GIL lock and execute CPU-bound tokenization serially on a single core.</p>
+          </div>
+          <div class="prob-card">
+            <span class="prob-tag tag-muted">Alternative</span>
+            <h4>Hadoop / Spark Overhead</h4>
+            <p>Production engines spin up heavy JVMs, HDFS daemons, and cluster schedulers unsuitable for lightweight local runs.</p>
+          </div>
+          <div class="prob-card prob-card-accent">
+            <span class="prob-tag tag-ok">Our Solution</span>
+            <h4>Pure MPI OS Processes</h4>
+            <p>Each MPI rank is an independent OS process (MIMD) communicating via fast shared-memory IPC and collective <code>Alltoallv</code>.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel pipeline-panel">
+        <div class="card-head">
+          <h3>Interactive 6-Step Execution Pipeline</h3>
+          <div class="step-nav-btns">
+            <button type="button" class="btn btn-sm btn-outline" id="btn-step-prev">← Previous Step</button>
+            <span id="step-counter" class="step-counter">Step 1 of 6</span>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-step-next">Next Step →</button>
+          </div>
+        </div>
+
+        <div id="pipeline-diagram" class="pipeline-diagram" role="tablist" aria-label="Pipeline Steps"></div>
+
+        <div class="step-detail-grid">
+          <div class="step-info">
+            <div class="step-badge-row">
+              <span class="phase-pill phase-running" id="exp-step-num">Step 1</span>
+              <code id="exp-step-file" class="file-chip"></code>
+            </div>
+            <h3 id="exp-step-title"></h3>
+            <p id="exp-step-summary" class="exp-summary"></p>
+
+            <div class="exp-qa">
+              <div class="exp-qa-block">
+                <strong>When It Runs</strong>
+                <p id="exp-step-when"></p>
+              </div>
+              <div class="exp-qa-block">
+                <strong>Why It Exists</strong>
+                <p id="exp-step-why"></p>
+              </div>
+              <div class="exp-qa-block">
+                <strong>Key Design Choice</strong>
+                <p id="exp-step-design"></p>
+              </div>
+            </div>
+          </div>
+
+          <div class="step-code-panel">
+            <div class="raw-head">
+              <strong id="exp-code-caption">Source Code</strong>
+              <span class="card-tag" id="exp-code-lines"></span>
+            </div>
+            <pre id="exp-code-box" class="code-box code-source">Loading source…</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SAVED BENCHMARKS ==================== -->
+    <section id="tab-benchmarks" class="tab-panel">
+      <div class="panel">
+        <div class="card-head">
+          <div>
+            <h2>Stage 4 Saved Benchmark Results (i7-1355U · 3 Repeats · Median)</h2>
+            <p class="card-sub">
+              Pre-computed empirical evaluation on 13th Gen Intel Core i7-1355U (10 cores / 12 threads, 7.53 GiB RAM) using 24 MiB strong scaling and 4–32 MiB weak scaling.
+            </p>
+          </div>
+          <div class="subtabs" id="bench-subtabs">
+            <button type="button" class="subtab active" data-bench-tab="strong">Strong Scaling</button>
+            <button type="button" class="subtab" data-bench-tab="weak">Weak Scaling</button>
+            <button type="button" class="subtab" data-bench-tab="fault">Fault Recovery</button>
+            <button type="button" class="subtab" data-bench-tab="profile">cProfile Hotspots</button>
+            <button type="button" class="subtab" data-bench-tab="plots">Plots Gallery</button>
+          </div>
+        </div>
+
+        <div id="bench-content-strong" class="bench-pane active"></div>
+        <div id="bench-content-weak" class="bench-pane"></div>
+        <div id="bench-content-fault" class="bench-pane"></div>
+        <div id="bench-content-profile" class="bench-pane"></div>
+        <div id="bench-content-plots" class="bench-pane"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Image Lightbox Modal -->
+  <div id="plot-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modal-close-bg"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong id="modal-title">Plot</strong>
+        <button type="button" class="btn btn-sm btn-outline" id="modal-close-btn">Close</button>
+      </div>
+      <img id="modal-img" src="" alt="Benchmark Plot" />
+    </div>
+  </div>
+
+  <script src="/static/charts.js"></script>
+  <script src="/static/explainer.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
